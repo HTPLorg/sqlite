@@ -1,0 +1,141 @@
+<htpl>
+  <!-- sqlite 0.1.0: thin wrapper over the sqlite_* builtins
+       (docs/sqlite-contract.md, SPEC §17.5). Import namespaced,
+       e.g. <import src="gadgets/sqlite/gadget.htpl" as="sqlite" />
+       and call sqlite.open(...), sqlite.query_one(...), ...
+       Public API:
+         open(path) -> number
+           Open a database and return its handle id (a number,
+           starting at 1 per interpreter; a handle is Copy, so
+           passing it to these functions never moves it).
+           open(':memory:') opens an in-memory database, destroyed
+           when its handle closes. Relative paths resolve against
+           the .htpl file's directory, like read_file.
+         exec(db, sql, params) -> object {changes, last_insert_rowid}
+           Run one statement; result rows are discarded. changes is
+           rows modified (DDL and BEGIN / COMMIT / ROLLBACK: 0);
+           last_insert_rowid is the connection's current last-insert
+           rowid (0 if no insert has happened on it yet).
+         query(db, sql, params) -> array of row objects
+           Run one statement and return its rows in order; zero
+           rows is []. A write through query executes and returns [].
+         close(db) -> true
+           Close the connection, remove the handle. Closing twice,
+           or using a closed or forged handle, is a catchable error:
+           `invalid sqlite handle: <id>`.
+         query_one(db, sql, params) -> object or null
+           First row of query(db, sql, params), or null when the
+           query returns no rows.
+         query_value(db, sql, params) -> value or null
+           First column of the first row, or null when the query
+           returns no rows. E.g. query_value(db, 'SELECT COUNT(*)
+           FROM users', []) is the row count as a number.
+         select_all(db, table) -> array of row objects
+           All rows: SELECT * FROM <table>.
+         count(db, table) -> number
+           Row count: SELECT COUNT(*) AS n FROM <table>.
+         insert(db, table, obj) -> object {changes, last_insert_rowid}
+           INSERT one row built from obj: its keys (in insertion
+           order) are the columns, its values bind to `?`
+           placeholders in the same order. E.g. insert(db, 'users',
+           {email: 'asha@example.com', active: true}) runs
+           INSERT INTO users (email, active) VALUES (?, ?).
+         begin(db) / commit(db) / rollback(db) -> exec result
+           BEGIN / COMMIT / ROLLBACK via exec. There are no
+           transaction builtins; these are SQL through exec.
+       PARAMS: pass explicitly: pass [] when there are none.
+       HTPL user functions have no optional/defaulted parameters
+       (SPEC §16: only components have defaults), so the wrappers
+       cannot match the builtins' optional form: exec(db, sql) and
+       query(db, sql) are arity errors, write exec(db, sql, []).
+       TABLE NAMES: select_all / count / insert concatenate the
+       table name into the SQL: a table name cannot be a `?`
+       param. The table is a TRUSTED identifier, never user input:
+       pass a literal table name from your own code, never a value
+       read from a user, a file, or the network. Values always go
+       through `?` params, never into the SQL string.
+       ERRORS: every builtin error passes through verbatim and is
+       catchable with <try>/<catch> (err.message), e.g.
+       `sqlite error: UNIQUE constraint failed: users.email`,
+       `sqlite error: no such table: users`,
+       `sqlite_exec() expects 1 parameters, got 0`,
+       `cannot open database: <path>`. See the contract for the
+       full catalogue.
+       NATIVE ONLY: sqlite_* refuse in the WASM/browser runtime
+       (`sqlite_open() is not supported in the WASM runtime`, and
+       the twins), so this gadget works in `htpl run` and in tests,
+       not in the browser Playground. In eval_htpl the `db`
+       capability is required (`permission denied: sqlite_open
+       needs 'db'` without it). BLOB columns read back as arrays
+       of byte numbers; a BLOB can only be written via a hex
+       literal in the SQL itself (X'00FF'), never as a param.
+       Ownership: every function takes its arguments once and
+       never reuses a moved value; the builtins borrow, and a
+       handle (a number) is Copy. -->
+  <func name="open" params="path: string" returns="number">
+    <return value="sqlite_open(path)" />
+  </func>
+
+  <func name="exec" params="db: number, sql: string, params: array" returns="object">
+    <return value="sqlite_exec(db, sql, params)" />
+  </func>
+
+  <func name="query" params="db: number, sql: string, params: array" returns="array">
+    <return value="sqlite_query(db, sql, params)" />
+  </func>
+
+  <func name="close" params="db: number" returns="bool">
+    <return value="sqlite_close(db)" />
+  </func>
+
+  <func name="query_one" params="db: number, sql: string, params: array">
+    <var name="rows" value="sqlite_query(db, sql, params)" />
+    <if cond="len(rows) == 0">
+      <return value="null" />
+    </if>
+    <return value="rows[0]" />
+  </func>
+
+  <func name="query_value" params="db: number, sql: string, params: array">
+    <var name="row" value="query_one(db, sql, params)" />
+    <if cond="row == null">
+      <return value="null" />
+    </if>
+    <var name="keys" value="obj_keys(row)" />
+    <return value="row[keys[0]]" />
+  </func>
+
+  <func name="select_all" params="db: number, table: string" returns="array">
+    <return value="query(db, 'SELECT * FROM ' + table, [])" />
+  </func>
+
+  <func name="count" params="db: number, table: string" returns="number">
+    <var name="rows" value="query(db, 'SELECT COUNT(*) AS n FROM ' + table, [])" />
+    <return value="rows[0].n" />
+  </func>
+
+  <func name="insert" params="db: number, table: string, obj: object" returns="object">
+    <var name="keys" value="obj_keys(obj)" />
+    <var name="values" value="obj_values(obj)" />
+    <var name="marks" value="[]" />
+    <var name="i" value="0" />
+    <while cond="i < len(keys)">
+      <assign name="marks" value="arr_push(marks, '?')" />
+      <assign name="i" value="i + 1" />
+    </while>
+    <var name="sql" value="'INSERT INTO ' + table + ' (' + str_join(keys, ', ') + ') VALUES (' + str_join(marks, ', ') + ')'" />
+    <return value="sqlite_exec(db, sql, values)" />
+  </func>
+
+  <func name="begin" params="db: number" returns="object">
+    <return value="exec(db, 'BEGIN', [])" />
+  </func>
+
+  <func name="commit" params="db: number" returns="object">
+    <return value="exec(db, 'COMMIT', [])" />
+  </func>
+
+  <func name="rollback" params="db: number" returns="object">
+    <return value="exec(db, 'ROLLBACK', [])" />
+  </func>
+</htpl>

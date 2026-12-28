@@ -1,0 +1,7 @@
+{
+  "description": "SQLite embedded database: open, exec, query, close plus query_one, query_value, select_all, count, insert and transactions.",
+  "license": "LicenseRef-MITNC-1.0",
+  "main": "gadget.htpl",
+  "name": "sqlite",
+  "version": "0.1.0"
+}
