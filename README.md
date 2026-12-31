@@ -1,8 +1,17 @@
 # sqlite 0.1.0
 
-Thin wrapper over the `sqlite_*` builtins (`docs/sqlite-contract.md`,
-SPEC §17.5): an embedded relational database with no server. Import
-namespaced and call through the alias:
+SQLite for HTPL programs: an embedded relational database with no
+server, wrapping the `sqlite_*` builtins that are built into the
+HTPL binary. Official HTPL gadget. Version 0.1.0.
+
+## Install
+
+```sh
+htpl pm install sqlite
+htpl pm install sqlite@0.1.0
+```
+
+Import namespaced and call through the alias:
 
 ```html
 <import src="gadgets/sqlite/gadget.htpl" as="sqlite" />
@@ -55,8 +64,8 @@ namespaced and call through the alias:
 ## Calling convention: `params` is explicit
 
 Pass `params` explicitly; pass `[]` when there are none.
-HTPL user functions have no optional/defaulted parameters (SPEC
-§16: only components have defaults), so the wrappers cannot match
+HTPL user functions have no optional or defaulted parameters, so
+the wrappers cannot match
 the builtins' optional form: `exec(db, sql)` and `query(db, sql)`
 are arity errors: write `exec(db, sql, [])`.
 
@@ -76,8 +85,7 @@ Every builtin error passes through verbatim and is catchable with
 `sqlite error: UNIQUE constraint failed: users.email`,
 `sqlite error: no such table: users`,
 `sqlite_exec() expects 1 parameters, got 0`,
-`cannot open database: <path>`. See `docs/sqlite-contract.md` for
-the full catalogue.
+`cannot open database: <path>`.
 
 ## Limits
 
@@ -121,4 +129,8 @@ Every function takes its arguments once and never reuses a moved
 value; the builtins borrow, and a handle (a number) is Copy. Like
 every gadget, do not pass the same string/array/object variable to
 two user-function calls: pass a fresh literal, or a field read,
-each time (SPEC §16.2).
+each time.
+
+## License
+
+MITNC-1.0. See [LICENSE](LICENSE).
